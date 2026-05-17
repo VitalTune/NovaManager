@@ -1,0 +1,45 @@
+﻿import discord
+from discord.ext import commands
+import sqlite3
+from pathlib import Path
+
+from utils import ui
+
+DB = Path("Data") / "config.db"
+DB.parent.mkdir(exist_ok=True)
+
+
+class SetGoodbyeCog(commands.Cog):
+    def __init__(self, bot):
+        self.bot = bot
+        with sqlite3.connect(DB) as conn:
+            conn.execute("CREATE TABLE IF NOT EXISTS goodbye (guild_id INTEGER PRIMARY KEY, channel_id INTEGER, message TEXT)")
+            self.config = {row[0]: (row[1], row[2]) for row in conn.execute("SELECT guild_id, channel_id, message FROM goodbye")}
+
+    @commands.slash_command(name="set_goodbye", description="Configure le message de dÃ©part.")
+    @commands.has_permissions(manage_guild=True)
+    async def set_goodbye(self, ctx: discord.ApplicationContext, channel: discord.TextChannel, message: str):
+        self.config[ctx.guild.id] = (channel.id, message)
+        with sqlite3.connect(DB) as conn:
+            conn.execute("REPLACE INTO goodbye VALUES (?, ?, ?)", (ctx.guild.id, channel.id, message))
+        await ui.respond(ctx, ui.success("DÃ©part configurÃ©", f"Les dÃ©parts seront envoyÃ©s dans {channel.mention}."))
+
+
+class GoodbyeCog(commands.Cog):
+    def __init__(self, bot):
+        self.bot = bot
+
+    @commands.Cog.listener()
+    async def on_member_remove(self, member: discord.Member):
+        config_cog = self.bot.get_cog("SetGoodbyeCog")
+        if not config_cog or member.guild.id not in config_cog.config:
+            return
+        channel_id, message = config_cog.config[member.guild.id]
+        channel = member.guild.get_channel(channel_id)
+        if not channel:
+            return
+        text = message.replace("{user}", str(member)).replace("{server}", member.guild.name).replace("{count}", str(member.guild.member_count))
+        embed = ui.warning(f"DÃ©part â€¢ {member.display_name}", text)
+        embed.set_thumbnail(url=ui.avatar_url(member))
+        await channel.send(embed=embed)
+

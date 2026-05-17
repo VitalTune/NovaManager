@@ -1,0 +1,13 @@
+# Secrets
+token.json
+.env
+
+# Python
+__pycache__/
+*.pyc
+
+# Databases (optionnel mais recommandé)
+*.db
+
+# IDE
+.vscode/
